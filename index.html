@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>메이플랜드 택배 거래 수수료 계산기 (6회 제한)</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background-color: #f4f4f4;
+        }
+        .container {
+            max-width: 650px; /* 테이블 포함을 위해 너비 확장 */
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #fff;
+            border-radius: 8px;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+        }
+        h1 {
+            color: #333;
+            text-align: center;
+        }
+        .input-group {
+            margin-bottom: 15px;
+        }
+        .input-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+        .input-group input {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            box-sizing: border-box;
+        }
+        button {
+            width: 100%;
+            padding: 10px;
+            background-color: #007bff;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+        }
+        button:hover {
+            background-color: #0056b3;
+        }
+        .result-box {
+            margin-top: 20px;
+            padding: 15px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            background-color: #e9ecef;
+        }
+        .result-item {
+            margin-bottom: 8px;
+        }
+        .highlight {
+            font-weight: bold;
+            color: #d9534f; /* 붉은색 강조 */
+        }
+        .success {
+            color: green;
+            font-weight: bold;
+        }
+        .note {
+            font-size: 0.9em;
+            color: #666;
+            margin-top: 15px;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+        }
+        th, td {
+            padding: 8px;
+            text-align: right;
+            border: 1px solid #ddd;
+        }
+        th {
+            background-color: #f2f2f2;
+            text-align: center;
+        }
+        .qty-info {
+            font-size: 0.9em;
+            color: #333;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>메이플랜드 택배 최적 횟수 계산기</h1>
+    <p class="note">※ 동일인에게 6회 제한 조건이 적용됩니다.</p>
+    
+    <div class="input-group">
+        <label for="itemPrice">물품 개당 가격 (메소)</label>
+        <input type="number" id="itemPrice" value="19000" min="1" placeholder="예: 19000">
+    </div>
+    
+    <div class="input-group">
+        <label for="itemQuantity">물품 총 수량 (개)</label>
+        <input type="number" id="itemQuantity" value="263" min="1" placeholder="예: 263 (약 500만 메소)">
+    </div>
+    
+    <button onclick="calculateFee()">최적 거래 횟수 계산</button>
+    
+    <div class="result-box" id="result">
+        결과가 여기에 표시됩니다.
+    </div>
+
+</div>
+
+<script>
+    function formatMeso(amount) {
+        // 정수형으로 반올림 후 한국어 포맷 적용
+        return Math.round(amount).toLocaleString('ko-KR') + ' 메소';
+    }
+    
+    function formatQuantity(qty) {
+        return Math.floor(qty).toLocaleString('ko-KR') + ' 개';
+    }
+
+    function getFeeRate(amount) {
+        const FEE_RATES = [
+            { threshold: 100000000, rate: 0.070 },
+            { threshold: 25000000, rate: 0.060 },
+            { threshold: 10000000, rate: 0.050 },
+            { threshold: 5000000, rate: 0.040 },
+            { threshold: 1000000, rate: 0.027 },
+            { threshold: 100000, rate: 0.012 }
+        ];
+        
+        if (amount < 100000) return 0.00;
+        
+        for (const { threshold, rate } of FEE_RATES) {
+            if (amount >= threshold) {
+                return rate;
+            }
+        }
+        return 0.0;
+    }
+
+    function calculateFee() {
+        const itemPrice = parseInt(document.getElementById('itemPrice').value);
+        const itemQuantity = parseInt(document.getElementById('itemQuantity').value);
+        const resultDiv = document.getElementById('result');
+        const FIXED_FEE = 5000;
+        const MAX_FREQUENCY = 6;
+
+        if (isNaN(itemPrice) || isNaN(itemQuantity) || itemPrice <= 0 || itemQuantity <= 0) {
+            resultDiv.innerHTML = '<span class="highlight">유효한 금액과 수량을 입력해주세요.</span>';
+            return;
+        }
+
+        const totalMeso = itemPrice * itemQuantity;
+        let bestFrequency = 1;
+        let minTotalFee = Infinity;
+        let comparisonResults = [];
+
+        for (let frequency = 1; frequency <= MAX_FREQUENCY; frequency++) {
+            const mesoPerTx = totalMeso / frequency;
+            const rateCurrent = getFeeRate(mesoPerTx);
+
+            const feeCurrent = Math.floor(totalMeso * rateCurrent);
+            const totalDeliveryFeeCurrent = FIXED_FEE * frequency;
+            const currentTotalFee = feeCurrent + totalDeliveryFeeCurrent;
+
+            // -----------------------------------------------------
+            // 추가된 로직: 물품 수량 계산 및 분배
+            // -----------------------------------------------------
+            const baseQuantityPerTx = Math.floor(itemQuantity / frequency);
+            const remainder = itemQuantity % frequency;
+            
+            let quantityInfo = '';
+            if (frequency === 1) {
+                quantityInfo = formatQuantity(itemQuantity);
+            } else if (remainder === 0) {
+                quantityInfo = `${frequency}회에 ${formatQuantity(baseQuantityPerTx)}씩`;
+            } else {
+                const largerTxCount = remainder;
+                const smallerTxCount = frequency - remainder;
+                const largerQty = baseQuantityPerTx + 1;
+                const smallerQty = baseQuantityPerTx;
+                
+                // 예: 5회에 53개씩, 1회에 52개
+                quantityInfo = `${largerTxCount}회에 ${formatQuantity(largerQty)}씩, ${smallerTxCount}회에 ${formatQuantity(smallerQty)}씩`;
+            }
+            // -----------------------------------------------------
+
+            comparisonResults.push({
+                frequency,
+                mesoPerTx: Math.floor(mesoPerTx),
+                rate: rateCurrent,
+                totalFee: currentTotalFee,
+                quantityInfo: quantityInfo
+            });
+
+            if (currentTotalFee < minTotalFee) {
+                minTotalFee = currentTotalFee;
+                bestFrequency = frequency;
+            }
+        }
+
+        const resultBest = comparisonResults[bestFrequency - 1];
+        const result1 = comparisonResults[0];
+        const savings = result1.totalFee - minTotalFee;
+        
+        // 최종 결과 HTML 생성
+        let outputHTML = `
+            <h2>계산 결과 (${formatMeso(totalMeso)})</h2>
+            <div class="result-item">총 거래 금액: <span class="highlight">${formatMeso(totalMeso)}</span></div>
+            <div class="result-item">총 물품 수량: <span class="highlight">${formatQuantity(itemQuantity)}</span></div>
+            <hr>
+            
+            <div class="result-item">
+                <span class="highlight">최적 거래 횟수: ${bestFrequency}회</span>
+                (1회당 금액: ${formatMeso(resultBest.mesoPerTx)})
+            </div>
+            <div class="result-item">
+                <span class="success">최소 총 수수료: ${formatMeso(minTotalFee)}</span>
+                (적용 수수료율: ${(resultBest.rate * 100).toFixed(1)}%)
+            </div>
+            <div class="result-item qty-info">
+                → **최적 분할 수량:** ${resultBest.quantityInfo}
+            </div>
+            <hr>
+        `;
+
+        if (savings > 0) {
+             outputHTML += `<div class="result-item">
+                <span class="success">1회 거래 대비 ${bestFrequency}회 분할 시 ${formatMeso(savings)} 절감</span>
+            </div>`;
+        } else if (savings < 0) {
+             outputHTML += `<div class="result-item">
+                <span class="highlight">분할 거래는 비효율적입니다. 1회 거래 시 ${formatMeso(Math.abs(savings))} 더 저렴합니다.</span>
+            </div>`;
+        } else {
+             outputHTML += `<div class="result-item">
+                1회 거래와 ${bestFrequency}회 분할 시 수수료가 동일합니다.
+            </div>`;
+        }
+
+        outputHTML += '<hr><h3>전체 횟수별 비교</h3>';
+        
+        // 전체 시뮬레이션 결과 표 생성
+        outputHTML += '<table><thead><tr><th>횟수</th><th>1회당 금액</th><th>수수료율</th><th>총 수수료</th><th>1회당 수량 분배</th></tr></thead><tbody>';
+        
+        comparisonResults.forEach(res => {
+            const isBest = res.frequency === bestFrequency ? 'style="font-weight:bold; background-color:#e0ffe0;"' : '';
+            outputHTML += `<tr ${isBest}>
+                <td>${res.frequency}회</td>
+                <td>${formatMeso(res.mesoPerTx)}</td>
+                <td>${(res.rate * 100).toFixed(1)}%</td>
+                <td>${formatMeso(res.totalFee)}</td>
+                <td style="text-align:left;">${res.quantityInfo}</td>
+            </tr>`;
+        });
+        
+        outputHTML += '</tbody></table>';
+
+        resultDiv.innerHTML = outputHTML;
+    }
+</script>
+
+</body>
+</html>
